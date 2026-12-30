@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-AU">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,85 +7,138 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+:root{--bg:#030718;--card:#12172a;--line:#242b42;--ink:#eef0f8;--mute:#9298ad;--green:#6ee0ae;--red:#f07484;--blue:#6ea8ff;color-scheme:dark}
 *{box-sizing:border-box}
-body{font:16px system-ui,sans-serif;background:#f4f2ee;color:#222;max-width:36rem;margin:auto;padding:1rem}
-section{background:#fff;border-radius:12px;padding:1rem;margin-bottom:1rem}
-input,select,button{font:inherit;width:100%;padding:.6rem;margin:.25rem 0;border:1px solid #ccc;border-radius:8px;background:#fff;color:#222}
-button{cursor:pointer}
-nav{display:flex;gap:.5rem;margin-bottom:1rem}
-.on{background:#1f7a5c;color:#fff}
-.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem;border-top:1px solid #eee;padding:.4rem 0}
-.row button{width:auto}
+body{font:15px/1.4 Poppins,system-ui,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:calc(1rem + env(safe-area-inset-top)) 1rem 3rem}
+main{max-width:46rem;margin:auto}
+h1{font-size:1.5rem;margin:0 0 1rem}h1::before{content:"〰";color:var(--green);margin-right:.4rem}
+h2{font-size:1.05rem;margin:0 0 .5rem}
+section,.card,details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;margin-bottom:.8rem}
+input,select,button{font:inherit;width:100%;min-height:2.9rem;padding:.5rem .8rem;margin:.3rem 0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:500}
+label{display:block;color:var(--mute)}
+.primary{border:0;background:linear-gradient(20deg,#4f46e5,#9b59f0);color:#fff}
+nav{display:flex;gap:.4rem;overflow-x:auto;margin-bottom:.8rem}
+nav button{width:auto;flex:1 0 auto;border-color:transparent}
+nav .on{background:#1b2d38;color:var(--green)}
+#msg:empty,#invite:empty{display:none}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.8rem}
+#stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.8rem;text-align:center;color:var(--mute)}
+#stats b{display:block;font-size:1.35rem}
+.green{color:var(--green)!important}.red{color:var(--red)!important}.blue{color:var(--blue)!important}
+svg{display:block;width:100%;overflow:visible;font-size:11px;fill:var(--mute)}
+summary{cursor:pointer;display:flex;justify-content:space-between;gap:.5rem;font-weight:600}
+details[open]>summary{margin-bottom:.6rem}
+.pill{padding:.1rem .6rem;border-radius:8px;background:#ffffff0d;white-space:nowrap}
+.week,.day{display:flex;justify-content:space-between;margin:.8rem 0 .3rem;color:var(--mute)}
+.day{color:var(--ink)}
+.row{display:flex;align-items:center;gap:.6rem;border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;margin-bottom:.4rem}
+.row span{flex:1;min-width:0;overflow-wrap:anywhere}.row small{display:block;color:var(--mute)}
+.row button{width:auto;min-height:2.2rem;margin:0;color:var(--mute)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}
+.bar{height:14px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<main>
 <h1>Mooneh</h1>
-<p id="msg"></p>
+<p id="msg" class="card"></p>
 <section id="login" hidden>
   <input id="email" type="email" placeholder="Email">
   <input id="pass" type="password" placeholder="Password (6+ characters)">
-  <button id="go" class="on">Log in</button>
+  <button id="go" class="primary">Log in</button>
   <button id="signup">Create account</button>
 </section>
 <section id="pairBox" hidden>
   <input id="myName" placeholder="Your name">
   <input id="code" placeholder="Invite code (leave empty if you're first)">
-  <button id="pair" class="on">Pair up</button>
+  <button id="pair" class="primary">Pair up</button>
 </section>
-<p id="invite"></p>
+<p id="invite" class="card"></p>
 <div id="app" hidden>
   <nav id="tabs"></nav>
-  <section id="stats"></section>
-  <section id="addBox">
-    <select id="type"><option value="spend">Spending</option><option value="earn">Earning</option><option value="save">Put into savings</option></select>
-    <input id="amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $">
-    <input id="place" placeholder="Where?">
-    <div id="catBox">
-      <select id="cat"></select>
-      <button id="newCat">+ New category</button>
-    </div>
-    <input id="date" type="date">
-    <button id="add" class="on">Add</button>
-  </section>
-  <section id="goal">
-    <h2>Savings goal</h2>
-    <label>Week 1 amount (x) <input id="x" type="number" step="0.01"></label>
-    <label>Number of weeks (n) <input id="n" type="number"></label>
-    <label>Start date <input id="start" type="date"></label>
-    <button id="saveGoal">Save goal</button>
-    <div id="goalInfo"></div>
-  </section>
-  <section id="history"><h2>History</h2><div id="list"></div></section>
+  <div id="money">
+    <button id="showAdd" class="primary">+ Add entry</button>
+    <section id="addBox" hidden>
+      <select id="type"><option value="spend">Spending</option><option value="earn">Income</option><option value="save">Put into savings</option></select>
+      <input id="amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $">
+      <input id="place" placeholder="Shop">
+      <input id="brand" placeholder="Product or brand (optional)">
+      <div id="catBox"><select id="cat"></select><button id="newCat">+ New category</button></div>
+      <input id="date" type="date">
+      <button id="add" class="primary">Save entry</button>
+    </section>
+    <details id="filters"><summary>Filters</summary>
+      <div class="two">
+        <label>From <input id="from" type="date"></label>
+        <label>To <input id="to" type="date"></label>
+        <label>Type <select id="fType"><option value="">All</option><option value="spend">Spending</option><option value="earn">Income</option><option value="save">Savings</option></select></label>
+        <label>Category <select id="fCat"></select></label>
+      </div>
+      <label>Brand, shop or company <input id="fText" placeholder="Search"></label>
+      <button id="clear">Clear filters</button>
+    </details>
+    <section><h2 id="title"></h2><div id="chart"></div></section>
+    <div id="stats"></div>
+    <section id="goal">
+      <h2>Savings goal</h2>
+      <div id="goalInfo"></div>
+      <details><summary>Edit goal</summary>
+        <label>Week 1 amount (x) <input id="x" type="number" step="0.01"></label>
+        <label>Number of weeks (n) <input id="n" type="number"></label>
+        <label>Start date <input id="start" type="date"></label>
+        <button id="saveGoal">Save goal</button>
+      </details>
+    </section>
+    <div id="months"></div>
+  </div>
   <section id="settings">
     <h2>Account</h2>
     <p id="myEmail"></p>
     <label>Name <input id="newName"></label>
     <button id="rename">Save name</button>
-    <label>New password <input id="newPass" type="password" autocomplete="new-password" placeholder="6+ characters"></label>
+    <label>New password <input id="newPass" type="password" autocomplete="new-password"></label>
     <label>Type it again <input id="newPass2" type="password" autocomplete="new-password"></label>
     <button id="changePass">Change password</button>
     <button id="out">Log out</button>
   </section>
 </div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// PASTE YOUR TWO SUPABASE VALUES HERE
 const URL_ = "https://fjbxlbwrvpaaobxdycbv.supabase.co";
 const KEY = "sb_publishable_5WMT9-_5ri64O7Z1JKHiBQ_taqXTNWS";
 
 const $ = id => document.getElementById(id);
 const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
-let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home";
-const money = v => "$" + v.toFixed(2);
+let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home", opened = null;
+const money = v => v.toLocaleString("en-AU", {style:"currency", currency:"AUD"});
+const signed = v => (v > 0 ? "+" : "") + money(v);
+const tone = v => v > 0 ? "green" : v < 0 ? "red" : "";
 const today = () => new Date().toLocaleDateString("en-CA");
 const words = {Groceries:["woolies","woolworths","coles","aldi","iga"],
   Necessities:["chemist","rent","bill","fuel","petrol","myki","phone"]};
 
-function el(tag, text){ const e = document.createElement(tag); e.textContent = text; return e; }
+function el(tag, text = "", cls = ""){ const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; }
 function check(r){ if (r.error) { say(r.error.message); throw r.error; } return r.data; }
+const total = (list, type) => list.filter(r => r.type === type).reduce((s,r) => s + Number(r.amount), 0);
+const net = list => Math.round((total(list,"earn") - total(list,"spend")) * 100) / 100;
+const asDate = s => { const [y,m,d] = s.split("-"); return new Date(y, m - 1, d); };
+function weekNo(s){
+  const d = asDate(s); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+  const first = new Date(d.getFullYear(), 0, 4);
+  return 1 + Math.round(((d - first) / 864e5 - 3 + (first.getDay() + 6) % 7) / 7);
+}
+function group(list, key){ const m = new Map(); list.forEach(r => { const k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; }
+function options(sel, first){
+  const was = sel.value;
+  sel.replaceChildren(...(first ? [new Option(first, "")] : []), ...cats.map(c => new Option(c)));
+  if (cats.includes(was)) sel.value = was;
+}
 
 function guess(){
   const p = $("place").value.trim().toLowerCase();
@@ -101,91 +154,145 @@ async function load(){
   if (!mine) return;
   const pr = check(await db.from("pairs").select("code").single());
   $("invite").textContent = people.length < 2 ? `Invite code for your partner: ${pr.code}` : "";
-  rows = check(await db.from("entries").select("*").order("date", {ascending:false}));
+  rows = check(await db.from("entries").select("*").order("date", {ascending:false}).order("id", {ascending:false}));
   cats = check(await db.from("categories").select("*").order("name")).map(c => c.name);
   goal = check(await db.from("goal").select("*").single());
-  
-  const chosen = $("cat").value;
-  $("cat").replaceChildren(...cats.map(c => new Option(c)));
-  if (cats.includes(chosen)) $("cat").value = chosen;
+  options($("cat")); options($("fCat"), "All");
   $("x").value = goal.x; $("n").value = goal.n; $("start").value = goal.start;
   render();
 }
 
-const total = (list, type) => list.filter(r => r.type === type).reduce((s,r) => s + Number(r.amount), 0);
+function filtered(){
+  const from = $("from").value, to = $("to").value, type = $("fType").value, cat = $("fCat").value;
+  const text = $("fText").value.trim().toLowerCase();
+  return rows.filter(r => (tab === "home" || r.email === tab) && (!from || r.date >= from) && (!to || r.date <= to)
+    && (!type || r.type === type) && (!cat || r.category === cat)
+    && (!text || `${r.place} ${r.brand || ""}`.toLowerCase().includes(text)));
+}
 
-function statBlock(title, list){
-  const d = el("div", "");
-  d.append(el("h2", title),
-    el("p", `Earned ${money(total(list,"earn"))} · Spent ${money(total(list,"spend"))} · Left ${money(total(list,"earn") - total(list,"spend") - total(list,"save"))}`),
-    el("p", `Saved ${money(total(list,"save"))}`));
-  const by = {};
-  list.filter(r => r.type === "spend").forEach(r => by[r.category] = (by[r.category] || 0) + Number(r.amount));
-  Object.entries(by).sort((a,b) => b[1]-a[1]).forEach(([c,v]) => d.append(el("div", `${c}: ${money(v)}`)));
+// Running profit (income minus spending), gridlines every $500
+function chart(list){
+  const box = $("chart");
+  const days = [...group([...list].reverse(), r => r.date)];
+  let sum = 0;
+  const pts = [0, ...days.map(([,l]) => sum += net(l))];
+  if (!days.length) return box.replaceChildren(el("p", "No entries to graph yet."));
+  const lo = Math.min(-500, Math.floor(Math.min(...pts) / 500) * 500);
+  const hi = Math.max(500, Math.ceil(Math.max(...pts) / 500) * 500);
+  const W = box.clientWidth || 600, H = 240, L = 58;
+  const X = i => L + i * (W - L) / (pts.length - 1);
+  const Y = v => 8 + (hi - v) * (H - 30) / (hi - lo);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const add = (tag, attrs, text) => {
+    const e = document.createElementNS(svg.namespaceURI, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text) e.textContent = text;
+    svg.append(e);
+  };
+  const skip = Math.ceil((hi - lo) / 500 / 8);
+  for (let v = lo; v <= hi; v += 500) {
+    add("line", {x1:L, x2:W, y1:Y(v), y2:Y(v), stroke:"#242b42"});
+    if ((v / 500) % skip === 0) add("text", {x:L - 6, y:Y(v) + 4, "text-anchor":"end"}, "$" + v);
+  }
+  const colour = sum < 0 ? "#f07484" : "#6ee0ae";
+  const line = pts.map((v,i) => `${X(i)},${Y(v)}`).join(" ");
+  add("polygon", {points:`${L},${Y(0)} ${line} ${W},${Y(0)}`, fill:colour, opacity:.15});
+  add("polyline", {points:line, fill:"none", stroke:colour, "stroke-width":2.5, "stroke-linejoin":"round"});
+  const label = s => asDate(s).toLocaleDateString("en-AU", {day:"numeric", month:"short"});
+  add("text", {x:L, y:H - 4}, label(days[0][0]));
+  add("text", {x:W, y:H - 4, "text-anchor":"end"}, label(days.at(-1)[0]));
+  box.replaceChildren(svg);
+}
+
+function heading(cls, text, list){
+  const d = el("div", "", cls);
+  d.append(el("span", text), el("span", signed(net(list)), "pill " + tone(net(list))));
   return d;
+}
+
+function row(r){
+  const who = people.find(p => p.email === r.email)?.name;
+  const d = el("div", "", "row"), info = el("span", [r.brand, r.place].filter(Boolean).join(", ") || "Savings");
+  info.append(el("small", [who, r.category].filter(Boolean).join(", ")));
+  const sign = {earn:"+", spend:"-", save:"Saved "}[r.type];
+  d.append(info, el("b", sign + money(Number(r.amount)), {earn:"green", spend:"red", save:"blue"}[r.type]));
+  if (r.email === me) {
+    const b = el("button", "✕");
+    b.onclick = async () => { if (confirm("Delete this?")) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
+    d.append(b);
+  }
+  return d;
+}
+
+function months(list){
+  const byMonth = group(list, r => r.date.slice(0,7));
+  if (!opened) opened = new Set([today().slice(0,7)]);
+  $("months").replaceChildren(...[...byMonth].map(([m, inMonth]) => {
+    const d = el("details");
+    d.open = opened.has(m);
+    d.ontoggle = () => d.open ? opened.add(m) : opened.delete(m);
+    const s = heading("", asDate(m + "-01").toLocaleDateString("en-AU", {month:"long", year:"numeric"}), inMonth);
+    const summary = el("summary"); summary.append(...s.childNodes);
+    d.append(summary);
+    group(inMonth, r => weekNo(r.date)).forEach((inWeek, w) => {
+      d.append(heading("week", `Week ${w}`, inWeek));
+      group(inWeek, r => r.date).forEach((inDay, date) => {
+        d.append(heading("day", asDate(date).toLocaleDateString("en-AU", {weekday:"long", day:"numeric"}), inDay), ...inDay.map(row));
+      });
+    });
+    return d;
+  }));
 }
 
 function render(){
   $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people, {email:"settings", name:"Settings"}].map(p => {
-    const b = el("button", p.name);
-    b.className = tab === p.email ? "on" : "";
+    const b = el("button", p.name, tab === p.email ? "on" : "");
     b.onclick = () => {
-      tab = p.email; say("");
+      tab = p.email; say(""); $("addBox").hidden = true;
       if (tab === "settings") $("newName").value = people.find(q => q.email === me).name;
       render();
     };
     return b;
   }));
-  const shown = tab === "home" ? rows : rows.filter(r => r.email === tab);
-  $("stats").replaceChildren(statBlock(tab === "home" ? "Together" : "Totals", shown));
-  if (tab === "home") people.forEach(p => $("stats").append(statBlock(p.name, rows.filter(r => r.email === p.email))));
-  $("addBox").hidden = tab !== me;
-  $("goal").hidden = tab !== "home";
-
   const inSettings = tab === "settings";
   $("settings").hidden = !inSettings;
-  $("stats").hidden = $("history").hidden = inSettings;
+  $("money").hidden = inSettings;
   $("myEmail").textContent = `Email: ${me}`;
+  if (inSettings) return;
+  $("showAdd").hidden = tab !== me;
+  $("goal").hidden = tab !== "home";
+  $("title").textContent = tab === "home" ? "Our profit" : `${people.find(p => p.email === tab).name}’s profit`;
+
+  const list = filtered();
+  chart(list);
+  $("stats").replaceChildren(...[["Entries", list.length, "blue"], ["Profit", signed(net(list)), tone(net(list))],
+    ["Income", money(total(list,"earn")), "green"], ["Spent", money(total(list,"spend")), "red"]].map(([label, value, cls]) => {
+    const d = el("div", label); d.append(el("b", value, cls)); return d;
+  }));
+  months(list);
 
   // Total = x × n(n + 1) / 2
   const x = Number(goal.x), n = Number(goal.n);
   const target = x * n * (n + 1) / 2;
   const days = Math.round((Date.parse(today()) - Date.parse(goal.start)) / 864e5);
   const week = Math.min(Math.max(Math.floor(days / 7) + 1, 0), n);
-  const saved = total(rows, "save");
-  const due = x * week * (week + 1) / 2;
-  $("goalInfo").replaceChildren(
-    el("p", `Goal: ${money(target)}`),
-    el("p", `Saved so far: ${money(saved)}`),
+  const saved = total(rows, "save"), due = x * week * (week + 1) / 2;
+  const bar = el("div", "", "bar"), fill = el("i");
+  fill.style.width = Math.min(target ? saved / target * 100 : 0, 100) + "%";
+  bar.append(fill);
+  $("goalInfo").replaceChildren(bar,
+    el("p", `Saved ${money(saved)} of ${money(target)}`),
     el("p", week ? `Week ${week} of ${n}: this week's amount is ${money(x * week)}` : "Not started yet"),
-    el("p", saved >= due ? "You're on track" : `Behind by ${money(due - saved)}`));
-
-  $("list").replaceChildren(...shown.map(r => {
-    const who = people.find(p => p.email === r.email)?.name;
-    const d = el("div", ""); d.className = "row";
-    d.append(el("span", `${r.date} · ${who} · ${r.type} ${money(Number(r.amount))} · ${r.place} ${r.category || ""}`));
-    if (r.email === me) {
-      const b = el("button", "✕");
-      b.onclick = async () => { if (confirm("Delete this?")) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
-      d.append(b);
-    }
-    return d;
-  }));
+    el("p", saved >= due ? "You're on track" : `Behind by ${money(due - saved)}`, saved >= due ? "green" : "red"));
 }
 
-if (URL_.startsWith("PASTE")) say("Add your Supabase URL and key in index.html.");
-else {
-  db = supabase.createClient(URL_, KEY);
-  start();
-}
 async function start(){
   const s = (await db.auth.getSession()).data.session;
   $("login").hidden = !!s;
   if (s) { me = s.user.email; await load(); }
 }
-
 async function auth(method){
-  if (!db) return;
   const data = check(await db.auth[method]({email:$("email").value.trim(), password:$("pass").value}));
   if (!data.session) return say("Turn off Confirm email in Supabase, then try again.");
   say(""); start();
@@ -211,11 +318,15 @@ $("changePass").onclick = async () => {
   say("Password changed.");
 };
 $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+$("showAdd").onclick = () => $("addBox").hidden = !$("addBox").hidden;
+["from","to","fType","fCat","fText"].forEach(id => $(id).oninput = render);
+$("clear").onclick = () => { ["from","to","fType","fCat","fText"].forEach(id => $(id).value = ""); render(); };
 $("date").value = today();
 $("place").oninput = guess;
 $("type").onchange = () => {
-  $("catBox").hidden = $("type").value !== "spend";
-  $("place").placeholder = {spend:"Where?", earn:"From where?", save:"Note (optional)"}[$("type").value];
+  const t = $("type").value;
+  $("catBox").hidden = $("brand").hidden = t !== "spend";
+  $("place").placeholder = {spend:"Shop", earn:"Company you made money from", save:"Note (optional)"}[t];
 };
 $("newCat").onclick = async () => {
   const name = prompt("Category name")?.trim();
@@ -225,18 +336,19 @@ $("newCat").onclick = async () => {
 };
 $("add").onclick = async () => {
   const type = $("type").value, amount = Number($("amt").value), place = $("place").value.trim();
-  if (!(amount > 0) || (!place && type !== "save") || !$("date").value) return say("Fill in the amount, place and date.");
+  const spend = type === "spend";
+  if (!(amount > 0) || (!place && type !== "save") || !$("date").value) return say("Fill in the amount, name and date.");
   $("add").disabled = true;
   try {
     check(await db.from("entries").insert({email:me, type, amount, place, date:$("date").value,
-      category: type === "spend" ? $("cat").value : null}));
-    $("amt").value = $("place").value = ""; say("Saved."); await load();
+      brand: spend ? $("brand").value.trim() : "", category: spend ? $("cat").value : null}));
+    opened?.add($("date").value.slice(0,7));
+    $("amt").value = $("place").value = $("brand").value = ""; $("addBox").hidden = true;
+    await load(); say("Saved.");
   } finally { $("add").disabled = false; }
 };
-$("saveGoal").onclick = async () => {
-  check(await db.from("goal").update({x:Number($("x").value), n:Number($("n").value), start:$("start").value}).eq("pair", goal.pair));
-  say("Goal saved."); load();
-};
+db = supabase.createClient(URL_, KEY);
+start();
 </script>
 </body>
 </html>
