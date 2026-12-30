@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#030718;--card:#12172a;--line:#242b42;--ink:#eef0f8;--mute:#9298ad;--green:#6ee0ae;--red:#f07484;--blue:#6ea8ff;color-scheme:dark}
+:root{--bg:#fbe4e9;--card:#fff8f9;--line:#eac8d0;--ink:#3a2a30;--mute:#7d626b;--green:#2f7a4b;--red:#bd2f49;--blue:#3664a8;--sage:#a8bd9a;color-scheme:light}
 *{box-sizing:border-box}
 body{font:15px/1.4 Poppins,system-ui,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:calc(1rem + env(safe-area-inset-top)) 1rem 3rem}
 main{max-width:46rem;margin:auto}
-h1{font-size:1.5rem;margin:0 0 1rem}h1::before{content:"〰";color:var(--green);margin-right:.4rem}
+h1{font-size:1.5rem;margin:0 0 1rem}h1::before{content:"$";display:inline-grid;place-items:center;width:2rem;height:2rem;margin-right:.5rem;vertical-align:bottom;border-radius:50%;border:3px solid #b8860b;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5c542 55%,#d99a0b);color:#7a5200;font-size:1.05rem}
 h2{font-size:1.05rem;margin:0 0 .5rem}
 section,.card,details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;margin-bottom:.8rem}
 input,select,button{font:inherit;width:100%;min-height:2.9rem;padding:.5rem .8rem;margin:.3rem 0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 button{cursor:pointer;font-weight:500}
 label{display:block;color:var(--mute)}
-.primary{border:0;background:linear-gradient(20deg,#4f46e5,#9b59f0);color:#fff}
+.primary{border-color:var(--sage);background:var(--sage);color:#1f2b19;font-weight:600}
 nav{display:flex;gap:.4rem;overflow-x:auto;margin-bottom:.8rem}
 nav button{width:auto;flex:1 0 auto;border-color:transparent}
-nav .on{background:#1b2d38;color:var(--green)}
+nav .on{background:var(--sage);color:#1f2b19}
 #msg:empty,#invite:empty{display:none}
 #stats{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.8rem}
 #stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.8rem;text-align:center;color:var(--mute)}
@@ -31,7 +31,7 @@ nav .on{background:#1b2d38;color:var(--green)}
 svg{display:block;width:100%;overflow:visible;font-size:11px;fill:var(--mute)}
 summary{cursor:pointer;display:flex;justify-content:space-between;gap:.5rem;font-weight:600}
 details[open]>summary{margin-bottom:.6rem}
-.pill{padding:.1rem .6rem;border-radius:8px;background:#ffffff0d;white-space:nowrap}
+.pill{padding:.1rem .6rem;border-radius:8px;background:#3a2a300d;white-space:nowrap}
 .week,.day{display:flex;justify-content:space-between;margin:.8rem 0 .3rem;color:var(--mute)}
 .day{color:var(--ink)}
 .row{display:flex;align-items:center;gap:.6rem;border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;margin-bottom:.4rem}
@@ -170,15 +170,17 @@ function filtered(){
     && (!text || `${r.place} ${r.brand || ""}`.toLowerCase().includes(text)));
 }
 
-// Running profit (income minus spending), gridlines every $500
+// Running profit (income minus spending)
 function chart(list){
   const box = $("chart");
-  const days = [...group([...list].reverse(), r => r.date)];
+  const moves = [...list].reverse().filter(r => r.type !== "save"); // oldest first
   let sum = 0;
-  const pts = [0, ...days.map(([,l]) => sum += net(l))];
-  if (!days.length) return box.replaceChildren(el("p", "No entries to graph yet."));
-  const lo = Math.min(-500, Math.floor(Math.min(...pts) / 500) * 500);
-  const hi = Math.max(500, Math.ceil(Math.max(...pts) / 500) * 500);
+  const pts = [0, ...moves.map(r => sum = Math.round((sum + net([r])) * 100) / 100)];
+  if (!moves.length) return box.replaceChildren(el("p", "No income or spending to graph yet."));
+  // top and bottom round to the nearest $100 around your actual amounts
+  const lo = Math.floor(Math.min(...pts) / 100) * 100;
+  const hi = Math.max(lo + 100, Math.ceil(Math.max(...pts) / 100) * 100);
+  const step = Math.max(100, Math.ceil((hi - lo) / 800) * 100); // at most about 9 lines
   const W = box.clientWidth || 600, H = 240, L = 58;
   const X = i => L + i * (W - L) / (pts.length - 1);
   const Y = v => 8 + (hi - v) * (H - 30) / (hi - lo);
@@ -190,18 +192,17 @@ function chart(list){
     if (text) e.textContent = text;
     svg.append(e);
   };
-  const skip = Math.ceil((hi - lo) / 500 / 8);
-  for (let v = lo; v <= hi; v += 500) {
-    add("line", {x1:L, x2:W, y1:Y(v), y2:Y(v), stroke:"#242b42"});
-    if ((v / 500) % skip === 0) add("text", {x:L - 6, y:Y(v) + 4, "text-anchor":"end"}, "$" + v);
+  for (let v = lo; v <= hi; v += step) {
+    add("line", {x1:L, x2:W, y1:Y(v), y2:Y(v), stroke:"#eac8d0"});
+    add("text", {x:L - 6, y:Y(v) + 4, "text-anchor":"end"}, (v < 0 ? "-$" : "$") + Math.abs(v));
   }
-  const colour = sum < 0 ? "#f07484" : "#6ee0ae";
+  const colour = sum < 0 ? "#bd2f49" : "#2f7a4b";
   const line = pts.map((v,i) => `${X(i)},${Y(v)}`).join(" ");
   add("polygon", {points:`${L},${Y(0)} ${line} ${W},${Y(0)}`, fill:colour, opacity:.15});
   add("polyline", {points:line, fill:"none", stroke:colour, "stroke-width":2.5, "stroke-linejoin":"round"});
   const label = s => asDate(s).toLocaleDateString("en-AU", {day:"numeric", month:"short"});
-  add("text", {x:L, y:H - 4}, label(days[0][0]));
-  add("text", {x:W, y:H - 4, "text-anchor":"end"}, label(days.at(-1)[0]));
+  add("text", {x:L, y:H - 4}, label(moves[0].date));
+  add("text", {x:W, y:H - 4, "text-anchor":"end"}, label(moves.at(-1).date));
   box.replaceChildren(svg);
 }
 
