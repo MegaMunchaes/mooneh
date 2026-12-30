@@ -1,6 +1,210 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Our website</title>
-<h1>Hello from us</h1>
-<button onclick="alert('It works!')">Click me</button>
+<title>Mooneh</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box}
+body{font:16px system-ui,sans-serif;background:#f4f2ee;color:#222;max-width:36rem;margin:auto;padding:1rem}
+section{background:#fff;border-radius:12px;padding:1rem;margin-bottom:1rem}
+input,select,button{font:inherit;width:100%;padding:.6rem;margin:.25rem 0;border:1px solid #ccc;border-radius:8px;background:#fff;color:#222}
+button{cursor:pointer}
+nav{display:flex;gap:.5rem;margin-bottom:1rem}
+.on{background:#1f7a5c;color:#fff}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.5rem;border-top:1px solid #eee;padding:.4rem 0}
+.row button{width:auto}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Mooneh</h1>
+<p id="msg"></p>
+<section id="login" hidden>
+  <input id="email" type="email" placeholder="Email">
+  <input id="pass" type="password" placeholder="Password (6+ characters)">
+  <button id="go" class="on">Log in</button>
+  <button id="signup">Create account</button>
+</section>
+<section id="pairBox" hidden>
+  <input id="myName" placeholder="Your name">
+  <input id="code" placeholder="Invite code (leave empty if you're first)">
+  <button id="pair" class="on">Pair up</button>
+</section>
+<p id="invite"></p>
+<div id="app" hidden>
+  <nav id="tabs"></nav>
+  <section id="stats"></section>
+  <section id="addBox">
+    <select id="type"><option value="spend">Spending</option><option value="earn">Earning</option><option value="save">Put into savings</option></select>
+    <input id="amt" type="number" inputmode="decimal" step="0.01" placeholder="Amount $">
+    <input id="place" placeholder="Where?">
+    <div id="catBox">
+      <select id="cat"></select>
+      <button id="newCat">+ New category</button>
+    </div>
+    <input id="date" type="date">
+    <button id="add" class="on">Add</button>
+  </section>
+  <section id="goal">
+    <h2>Savings goal</h2>
+    <label>Week 1 amount (x) <input id="x" type="number" step="0.01"></label>
+    <label>Number of weeks (n) <input id="n" type="number"></label>
+    <label>Start date <input id="start" type="date"></label>
+    <button id="saveGoal">Save goal</button>
+    <div id="goalInfo"></div>
+  </section>
+  <section><h2>History</h2><div id="list"></div></section>
+  <button id="out">Log out</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// PASTE YOUR TWO SUPABASE VALUES HERE
+const URL_ = "PASTE_PROJECT_URL";
+const KEY = "PASTE_PUBLISHABLE_KEY";
+
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home";
+const money = v => "$" + v.toFixed(2);
+const today = () => new Date().toLocaleDateString("en-CA");
+const words = {Groceries:["woolies","woolworths","coles","aldi","iga"],
+  Necessities:["chemist","rent","bill","fuel","petrol","myki","phone"]};
+
+function el(tag, text){ const e = document.createElement(tag); e.textContent = text; return e; }
+function check(r){ if (r.error) { say(r.error.message); throw r.error; } return r.data; }
+
+function guess(){
+  const p = $("place").value.trim().toLowerCase();
+  const before = rows.find(r => r.type === "spend" && r.place.toLowerCase() === p);
+  const hit = before ? before.category : Object.keys(words).find(c => words[c].some(w => p.includes(w)));
+  if (hit) $("cat").value = hit;
+}
+
+async function load(){
+  people = check(await db.from("members").select("*").order("name"));
+  const mine = people.find(p => p.email === me);
+  $("login").hidden = true; $("pairBox").hidden = !!mine; $("app").hidden = !mine;
+  if (!mine) return;
+  const pr = check(await db.from("pairs").select("code").single());
+  $("invite").textContent = people.length < 2 ? `Invite code for your partner: ${pr.code}` : "";
+  rows = check(await db.from("entries").select("*").order("date", {ascending:false}));
+  cats = check(await db.from("categories").select("*").order("name")).map(c => c.name);
+  goal = check(await db.from("goal").select("*").single());
+  
+  const chosen = $("cat").value;
+  $("cat").replaceChildren(...cats.map(c => new Option(c)));
+  if (cats.includes(chosen)) $("cat").value = chosen;
+  $("x").value = goal.x; $("n").value = goal.n; $("start").value = goal.start;
+  render();
+}
+
+const total = (list, type) => list.filter(r => r.type === type).reduce((s,r) => s + Number(r.amount), 0);
+
+function statBlock(title, list){
+  const d = el("div", "");
+  d.append(el("h2", title),
+    el("p", `Earned ${money(total(list,"earn"))} · Spent ${money(total(list,"spend"))} · Left ${money(total(list,"earn") - total(list,"spend") - total(list,"save"))}`),
+    el("p", `Saved ${money(total(list,"save"))}`));
+  const by = {};
+  list.filter(r => r.type === "spend").forEach(r => by[r.category] = (by[r.category] || 0) + Number(r.amount));
+  Object.entries(by).sort((a,b) => b[1]-a[1]).forEach(([c,v]) => d.append(el("div", `${c}: ${money(v)}`)));
+  return d;
+}
+
+function render(){
+  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people].map(p => {
+    const b = el("button", p.name);
+    b.className = tab === p.email ? "on" : "";
+    b.onclick = () => { tab = p.email; render(); };
+    return b;
+  }));
+  const shown = tab === "home" ? rows : rows.filter(r => r.email === tab);
+  $("stats").replaceChildren(statBlock(tab === "home" ? "Together" : "Totals", shown));
+  if (tab === "home") people.forEach(p => $("stats").append(statBlock(p.name, rows.filter(r => r.email === p.email))));
+  $("addBox").hidden = tab !== me;
+  $("goal").hidden = tab !== "home";
+
+  // Total = x × n(n + 1) / 2
+  const x = Number(goal.x), n = Number(goal.n);
+  const target = x * n * (n + 1) / 2;
+  const days = Math.round((Date.parse(today()) - Date.parse(goal.start)) / 864e5);
+  const week = Math.min(Math.max(Math.floor(days / 7) + 1, 0), n);
+  const saved = total(rows, "save");
+  const due = x * week * (week + 1) / 2;
+  $("goalInfo").replaceChildren(
+    el("p", `Goal: ${money(target)}`),
+    el("p", `Saved so far: ${money(saved)}`),
+    el("p", week ? `Week ${week} of ${n}: this week's amount is ${money(x * week)}` : "Not started yet"),
+    el("p", saved >= due ? "You're on track" : `Behind by ${money(due - saved)}`));
+
+  $("list").replaceChildren(...shown.map(r => {
+    const who = people.find(p => p.email === r.email)?.name;
+    const d = el("div", ""); d.className = "row";
+    d.append(el("span", `${r.date} · ${who} · ${r.type} ${money(Number(r.amount))} · ${r.place} ${r.category || ""}`));
+    if (r.email === me) {
+      const b = el("button", "✕");
+      b.onclick = async () => { if (confirm("Delete this?")) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
+      d.append(b);
+    }
+    return d;
+  }));
+}
+
+if (URL_.startsWith("PASTE")) say("Add your Supabase URL and key in index.html.");
+else {
+  db = supabase.createClient(URL_, KEY);
+  start();
+}
+async function start(){
+  const s = (await db.auth.getSession()).data.session;
+  $("login").hidden = !!s;
+  if (s) { me = s.user.email; await load(); }
+}
+
+async function auth(method){
+  if (!db) return;
+  const data = check(await db.auth[method]({email:$("email").value.trim(), password:$("pass").value}));
+  if (!data.session) return say("Turn off Confirm email in Supabase, then try again.");
+  say(""); start();
+}
+$("go").onclick = () => auth("signInWithPassword");
+$("signup").onclick = () => auth("signUp");
+$("pair").onclick = async () => {
+  check(await db.rpc("pair_up", {nm:$("myName").value.trim(), invite:$("code").value.trim().toLowerCase()}));
+  say(""); load();
+};
+$("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+$("date").value = today();
+$("place").oninput = guess;
+$("type").onchange = () => {
+  $("catBox").hidden = $("type").value !== "spend";
+  $("place").placeholder = {spend:"Where?", earn:"From where?", save:"Note (optional)"}[$("type").value];
+};
+$("newCat").onclick = async () => {
+  const name = prompt("Category name")?.trim();
+  if (!name) return;
+  if (!cats.includes(name)) check(await db.from("categories").insert({name}));
+  await load(); $("cat").value = name;
+};
+$("add").onclick = async () => {
+  const type = $("type").value, amount = Number($("amt").value), place = $("place").value.trim();
+  if (!(amount > 0) || (!place && type !== "save") || !$("date").value) return say("Fill in the amount, place and date.");
+  $("add").disabled = true;
+  try {
+    check(await db.from("entries").insert({email:me, type, amount, place, date:$("date").value,
+      category: type === "spend" ? $("cat").value : null}));
+    $("amt").value = $("place").value = ""; say("Saved."); await load();
+  } finally { $("add").disabled = false; }
+};
+$("saveGoal").onclick = async () => {
+  check(await db.from("goal").update({x:Number($("x").value), n:Number($("n").value), start:$("start").value}).eq("pair", goal.pair));
+  say("Goal saved."); load();
+};
+</script>
+</body>
+</html>
