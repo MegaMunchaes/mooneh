@@ -57,8 +57,17 @@ nav{display:flex;gap:.5rem;margin-bottom:1rem}
     <button id="saveGoal">Save goal</button>
     <div id="goalInfo"></div>
   </section>
-  <section><h2>History</h2><div id="list"></div></section>
-  <button id="out">Log out</button>
+  <section id="history"><h2>History</h2><div id="list"></div></section>
+  <section id="settings">
+    <h2>Account</h2>
+    <p id="myEmail"></p>
+    <label>Name <input id="newName"></label>
+    <button id="rename">Save name</button>
+    <label>New password <input id="newPass" type="password" autocomplete="new-password" placeholder="6+ characters"></label>
+    <label>Type it again <input id="newPass2" type="password" autocomplete="new-password"></label>
+    <button id="changePass">Change password</button>
+    <button id="out">Log out</button>
+  </section>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -68,7 +77,7 @@ const URL_ = "https://fjbxlbwrvpaaobxdycbv.supabase.co";
 const KEY = "sb_publishable_5WMT9-_5ri64O7Z1JKHiBQ_taqXTNWS";
 
 const $ = id => document.getElementById(id);
-const say = t => $("msg").textContent = t;
+const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
 let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home";
 const money = v => "$" + v.toFixed(2);
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -117,10 +126,14 @@ function statBlock(title, list){
 }
 
 function render(){
-  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people].map(p => {
+  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people, {email:"settings", name:"Settings"}].map(p => {
     const b = el("button", p.name);
     b.className = tab === p.email ? "on" : "";
-    b.onclick = () => { tab = p.email; render(); };
+    b.onclick = () => {
+      tab = p.email; say("");
+      if (tab === "settings") $("newName").value = people.find(q => q.email === me).name;
+      render();
+    };
     return b;
   }));
   const shown = tab === "home" ? rows : rows.filter(r => r.email === tab);
@@ -128,6 +141,11 @@ function render(){
   if (tab === "home") people.forEach(p => $("stats").append(statBlock(p.name, rows.filter(r => r.email === p.email))));
   $("addBox").hidden = tab !== me;
   $("goal").hidden = tab !== "home";
+
+  const inSettings = tab === "settings";
+  $("settings").hidden = !inSettings;
+  $("stats").hidden = $("history").hidden = inSettings;
+  $("myEmail").textContent = `Email: ${me}`;
 
   // Total = x × n(n + 1) / 2
   const x = Number(goal.x), n = Number(goal.n);
@@ -177,6 +195,20 @@ $("signup").onclick = () => auth("signUp");
 $("pair").onclick = async () => {
   check(await db.rpc("pair_up", {nm:$("myName").value.trim(), invite:$("code").value.trim().toLowerCase()}));
   say(""); load();
+};
+$("rename").onclick = async () => {
+  const name = $("newName").value.trim();
+  if (!name) return say("Enter a name.");
+  check(await db.from("members").update({name}).eq("email", me));
+  await load(); say("Name saved.");
+};
+$("changePass").onclick = async () => {
+  const password = $("newPass").value;
+  if (password.length < 6) return say("Use at least 6 characters.");
+  if (password !== $("newPass2").value) return say("The passwords don't match.");
+  check(await db.auth.updateUser({password}));
+  $("newPass").value = $("newPass2").value = "";
+  say("Password changed.");
 };
 $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 $("date").value = today();
