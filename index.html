@@ -45,11 +45,33 @@ details[open]>summary{margin-bottom:.6rem}
 .weeks button{margin:0;padding:0}.weeks .on{background:var(--sage)}
 .coin{position:fixed;top:-3rem;width:2rem;height:2rem;border-radius:50%;background:#f5c542;border:3px solid #b8860b;z-index:9;pointer-events:none;animation:fall 1.8s ease-in forwards}
 @keyframes fall{to{transform:translateY(110vh) rotateY(900deg)}}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}header h1{margin:0}
+header button{width:3rem;margin:0;font-size:1.4rem}
+button,summary,input{transition:transform .12s,background .2s,border-color .2s,box-shadow .2s}
+button:active{transform:scale(.97)}
+input:focus{outline:0;border-color:var(--sage);box-shadow:0 0 0 4px #a8bd9a55}
+section,details,.card{box-shadow:0 4px 16px #7a3b4d12;border-radius:18px}
+input,select,button{border-radius:14px}
+summary{list-style:none;align-items:center}summary::-webkit-details-marker{display:none}
+summary::after{content:"⌄";margin-left:auto;transition:transform .2s}details[open]>summary::after{transform:rotate(180deg)}
+nav{position:sticky;top:env(safe-area-inset-top);z-index:3;background:var(--bg);padding:.4rem 0}
+#sub{display:flex;gap:.4rem;margin-bottom:.6rem}#sub button.on{background:var(--sage)}
+#money:not([hidden]),#plan:not([hidden]){animation:in .25s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.hide{display:none}
+.pick{display:flex;justify-content:space-between;align-items:center;text-align:left}.pick::after{content:"⌄";color:var(--mute)}
+#shade{position:fixed;inset:0;background:#3a2a3066;z-index:5}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:32rem;max-height:70vh;overflow:auto;margin:auto;z-index:6;background:var(--card);border-radius:24px 24px 0 0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));animation:up .22s ease}
+@keyframes up{from{transform:translateY(100%)}}
+#sheet button.on{background:var(--sage)}
+#drawer{position:fixed;top:0;bottom:0;right:0;width:min(20rem,86vw);overflow:auto;z-index:6;background:var(--bg);padding:calc(1rem + env(safe-area-inset-top)) 1rem 2rem;transform:translateX(105%);visibility:hidden;transition:transform .28s ease,visibility .28s}
+#drawer.open{transform:none;visibility:visible}
+#msg{position:fixed;left:1rem;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom));max-width:30rem;margin:auto;z-index:8;background:var(--ink);color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
-<h1>Mooneh</h1>
+<header><h1>Mooneh</h1><button id="menu" aria-label="Menu" hidden>☰</button></header>
 <p id="msg" class="card"></p>
 <section id="login" hidden>
   <input id="email" type="email" placeholder="Email">
@@ -65,6 +87,7 @@ details[open]>summary{margin-bottom:.6rem}
 <p id="invite" class="card"></p>
 <div id="app" hidden>
   <nav id="tabs"></nav>
+  <div id="sub"></div>
   <div id="money">
     <button id="showAdd" class="primary">+ Add entry</button>
     <section id="addBox" hidden>
@@ -94,7 +117,7 @@ details[open]>summary{margin-bottom:.6rem}
     <section id="goal">
       <h2>Savings goal</h2>
       <div id="goalInfo"></div>
-      <div id="weeks" class="weeks"></div>
+      <details><summary>Savings weeks</summary><div id="weeks" class="weeks"></div></details>
       <details><summary>Edit goal</summary>
         <label>Week 1 amount (x) <input id="x" type="number" step="0.01"></label>
         <label>Number of weeks (n) <input id="n" type="number"></label>
@@ -106,22 +129,27 @@ details[open]>summary{margin-bottom:.6rem}
   </div>
   <div id="plan">
     <section><h2>Category budgets (this month)</h2><div id="budgets"></div>
-      <select id="bCat"></select><input id="bAmt" type="number" placeholder="Monthly limit $ (0 removes it)"><button id="saveBudget">Set budget</button></section>
+      <div class="mine"><select id="bCat"></select><input id="bAmt" type="number" placeholder="Monthly limit $ (0 removes it)"><button id="saveBudget" class="primary">Set budget</button></div></section>
     <section><h2>Repeating payments</h2><p>Add one with "+ Add entry" and choose Repeats.</p><div id="recurring"></div></section>
     <section><h2>Wishlist</h2><div id="wishes"></div>
-      <input id="wName" placeholder="Thing or trip"><input id="wTarget" type="number" placeholder="Cost $"><button id="addWish">Add to wishlist</button></section>
+      <div class="mine"><input id="wName" placeholder="Thing or trip"><input id="wTarget" type="number" placeholder="Cost $"><button id="addWish" class="primary">Add to wishlist</button></div></section>
   </div>
-  <section id="settings">
-    <h2>Account</h2>
-    <p id="myEmail"></p>
-    <label>Name <input id="newName"></label>
-    <button id="rename">Save name</button>
-    <label>New password <input id="newPass" type="password" autocomplete="new-password"></label>
-    <label>Type it again <input id="newPass2" type="password" autocomplete="new-password"></label>
-    <button id="changePass">Change password</button>
-    <button id="out">Log out</button>
-  </section>
 </div>
+<div id="shade" hidden></div>
+<aside id="drawer">
+  <button id="closeMenu">✕ Close</button>
+  <details><summary>Account details</summary>
+    <p><b>Email</b><br><span id="myEmail"></span></p>
+    <details><summary>Name</summary>
+      <input id="newName" aria-label="Name"><button id="rename" class="primary">Save name</button></details>
+    <details><summary>Password</summary>
+      <input id="newPass" type="password" autocomplete="new-password" placeholder="New password">
+      <input id="newPass2" type="password" autocomplete="new-password" placeholder="Type it again">
+      <button id="changePass" class="primary">Change password</button></details>
+  </details>
+  <button id="out">Log out</button>
+</aside>
+<div id="sheet" hidden></div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -130,8 +158,8 @@ const URL_ = "https://fjbxlbwrvpaaobxdycbv.supabase.co";
 const KEY = "sb_publishable_5WMT9-_5ri64O7Z1JKHiBQ_taqXTNWS";
 
 const $ = id => document.getElementById(id);
-const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
-let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home", opened = null, editing = null, repeats = [], budgets = [], wishes = [];
+let toast; const say = t => { $("msg").textContent = t; clearTimeout(toast); if (t) toast = setTimeout(() => $("msg").textContent = "", 5000); };
+let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home", opened = null, editing = null, repeats = [], budgets = [], wishes = [], view = "overview";
 const money = v => v.toLocaleString("en-AU", {style:"currency", currency:"AUD"});
 const signed = v => (v > 0 ? "+" : "") + money(v);
 const tone = v => v > 0 ? "green" : v < 0 ? "red" : "";
@@ -168,6 +196,7 @@ async function load(){
   const mine = people.find(p => p.email === me);
   $("login").hidden = true; $("pairBox").hidden = !!mine; $("app").hidden = !mine;
   if (!mine) return;
+  $("menu").hidden = false; $("myEmail").textContent = me; if (!$("drawer").classList.contains("open")) $("newName").value = mine.name;
   const pr = check(await db.from("pairs").select("code").single());
   $("invite").textContent = people.length < 2 ? `Invite code for your partner: ${pr.code}` : "";
   check(await db.rpc("run_recurring", {today: today()}));
@@ -269,22 +298,18 @@ function months(list){
 }
 
 function render(){
-  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people, {email:"plan", name:"Plan"}, {email:"settings", name:"Settings"}].map(p => {
-    const b = el("button", p.name, tab === p.email ? "on" : "");
-    b.onclick = () => {
-      tab = p.email; say(""); $("addBox").hidden = true;
-      if (tab === "settings") $("newName").value = people.find(q => q.email === me).name;
-      render();
-    };
-    return b;
+  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people].map(p => {
+    const b = button(p.name, () => { tab = p.email; view = "overview"; say(""); $("addBox").hidden = true; render(); });
+    b.className = tab === p.email ? "on" : ""; return b;
   }));
-  const inSettings = tab === "settings";
-  $("settings").hidden = !inSettings;
-  $("money").hidden = inSettings || tab === "plan";
-  $("plan").hidden = tab !== "plan";
-  $("myEmail").textContent = `Email: ${me}`;
-  if (inSettings) return;
-  if (tab === "plan") return renderPlan();
+  $("sub").hidden = tab === "home";
+  $("sub").replaceChildren(...["overview","plan"].map(v => {
+    const b = button(v === "plan" ? "Plan" : "Overview", () => { view = v; render(); });
+    b.className = view === v ? "on" : ""; return b;
+  }));
+  const planning = tab !== "home" && view === "plan";
+  $("money").hidden = planning; $("plan").hidden = !planning;
+  if (planning) return renderPlan();
   $("showAdd").hidden = tab !== me;
   $("goal").hidden = tab !== "home";
   $("title").textContent = tab === "home" ? "Our profit" : `${people.find(p => p.email === tab).name}’s profit`;
@@ -386,20 +411,21 @@ function weekTicks(){
 }
 
 function renderPlan(){
-  const month = rows.filter(r => r.type === "spend" && r.date.startsWith(thisMonth()));
-  $("budgets").replaceChildren(...budgets.map(b => {
+  document.querySelectorAll(".mine").forEach(e => e.hidden = tab !== me);
+  const month = rows.filter(r => r.email === tab && r.type === "spend" && r.date.startsWith(thisMonth()));
+  $("budgets").replaceChildren(...budgets.filter(b => b.email === tab).map(b => {
     const v = total(month.filter(r => r.category === b.category), "spend"), max = Number(b.amount);
     return meter(`${b.category}: ${money(v)} of ${money(max)}${v > max ? " (over)" : ""}`, v, max, v > max);
   }));
-  $("recurring").replaceChildren(...repeats.map(r => {
+  $("recurring").replaceChildren(...repeats.filter(r => r.email === tab).map(r => {
     const d = el("div", "", "row");
-    d.append(el("span", `${label(r)}: ${money(Number(r.amount))} every ${r.every}, next ${nextDue(r)}`),
-      button("✕", async () => { if (confirm("Stop this repeating payment?")) { check(await db.from("recurring").delete().eq("id", r.id)); load(); } }));
+    d.append(el("span", `${label(r)}: ${money(Number(r.amount))} every ${r.every}, next ${nextDue(r)}`));
+    if (r.email === me) d.append(button("✕", async () => { if (confirm("Stop this repeating payment?")) { check(await db.from("recurring").delete().eq("id", r.id)); load(); } }));
     return d;
   }));
-  $("wishes").replaceChildren(...wishes.map(w => {
+  $("wishes").replaceChildren(...wishes.filter(w => !w.email || w.email === tab).map(w => {
     const d = meter(`${w.name}: ${money(Number(w.saved))} of ${money(Number(w.target))}`, w.saved, w.target);
-    d.append(button("Add money", async () => {
+    if (tab === me) d.append(button("Add money", async () => {
       const more = Number(prompt("How much to add? (use - to take some out)"));
       if (!more) return;
       const saved = Math.max(0, Number(w.saved) + more);
@@ -413,7 +439,7 @@ function renderPlan(){
 
 function edit(r){
   editing = r.id; $("addBox").hidden = false; $("showAdd").hidden = false;
-  if (tab !== me) { tab = me; render(); $("addBox").hidden = false; }
+  if (tab !== me || view !== "overview") { tab = me; view = "overview"; render(); $("addBox").hidden = false; }
   $("type").value = r.type; $("type").onchange();
   $("amt").value = r.amount; $("place").value = r.place; $("brand").value = r.brand || "";
   if (r.category) $("cat").value = r.category;
@@ -426,14 +452,14 @@ function resetForm(){
 }
 $("saveBudget").onclick = async () => {
   const category = $("bCat").value, amount = Number($("bAmt").value);
-  check(amount > 0 ? await db.from("budgets").upsert({pair:goal.pair, category, amount})
-    : await db.from("budgets").delete().eq("category", category));
+  check(amount > 0 ? await db.from("budgets").upsert({pair:goal.pair, email:me, category, amount}, {onConflict:"pair,email,category"})
+    : await db.from("budgets").delete().eq("category", category).eq("email", me));
   $("bAmt").value = ""; load();
 };
 $("addWish").onclick = async () => {
   const name = $("wName").value.trim(), target = Number($("wTarget").value);
   if (!name || !(target > 0)) return say("Enter a name and cost.");
-  check(await db.from("wishes").insert({name, target}));
+  check(await db.from("wishes").insert({name, target, email:me}));
   $("wName").value = $("wTarget").value = ""; load();
 };
 
@@ -508,6 +534,31 @@ $("add").onclick = async () => {
     if (weeksDone() > ticked) celebrate();
   } finally { $("add").disabled = false; }
 };
+function drawer(open){ $("drawer").classList.toggle("open", open); $("shade").hidden = !open; }
+function closeAll(){ drawer(false); $("sheet").hidden = true; }
+$("menu").onclick = () => drawer(true);
+$("closeMenu").onclick = $("shade").onclick = closeAll;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
+
+// replaces each plain dropdown with a slide-up picker
+const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+document.querySelectorAll("select").forEach(sel => {
+  const pick = el("button", "", "pick"); pick.type = "button";
+  const paint = () => pick.textContent = sel.selectedOptions[0]?.text || "Choose";
+  Object.defineProperty(sel, "value", {get: () => native.get.call(sel), set: v => { native.set.call(sel, v); paint(); }});
+  new MutationObserver(paint).observe(sel, {childList:true});
+  pick.onclick = () => {
+    $("sheet").replaceChildren(...[...sel.options].map(o => {
+      const b = button(o.text, () => {
+        sel.value = o.value; closeAll();
+        sel.dispatchEvent(new Event("input")); sel.dispatchEvent(new Event("change"));
+      });
+      b.className = o.value === sel.value ? "on" : ""; return b;
+    }));
+    $("sheet").hidden = $("shade").hidden = false;
+  };
+  sel.before(pick); sel.classList.add("hide"); paint();
+});
 db = supabase.createClient(URL_, KEY);
 start();
 </script>
