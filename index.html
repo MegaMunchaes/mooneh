@@ -319,6 +319,12 @@ $("changePass").onclick = async () => {
   say("Password changed.");
 };
 $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+$("saveGoal").onclick = async () => {
+  const x = Number($("x").value), n = Number($("n").value), start = $("start").value;
+  if (!(x > 0) || !Number.isInteger(n) || n < 1 || !start) return say("Fill in the amount, weeks and start date.");
+  check(await db.from("goal").update({x, n, start}).eq("pair", goal.pair));
+  await load(); say("Goal saved.");
+};
 $("showAdd").onclick = () => $("addBox").hidden = !$("addBox").hidden;
 ["from","to","fType","fCat","fText"].forEach(id => $(id).oninput = render);
 $("clear").onclick = () => { ["from","to","fType","fCat","fText"].forEach(id => $(id).value = ""); render(); };
