@@ -40,6 +40,11 @@ details[open]>summary{margin-bottom:.6rem}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}
 .bar{height:14px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
 [hidden]{display:none!important}
+.over .bar i{background:var(--red)}
+.weeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:.3rem;margin:.6rem 0}
+.weeks button{margin:0;padding:0}.weeks .on{background:var(--sage)}
+.coin{position:fixed;top:-3rem;width:2rem;height:2rem;border-radius:50%;background:#f5c542;border:3px solid #b8860b;z-index:9;pointer-events:none;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotateY(900deg)}}
 </style>
 </head>
 <body>
@@ -69,6 +74,8 @@ details[open]>summary{margin-bottom:.6rem}
       <input id="brand" placeholder="Product or brand (optional)">
       <div id="catBox"><select id="cat"></select><button id="newCat">+ New category</button></div>
       <input id="date" type="date">
+      <select id="repeat"><option value="">Doesn't repeat</option><option value="week">Repeats weekly</option><option value="month">Repeats monthly (bill, subscription, pay)</option></select>
+      <label id="splitBox"><input id="split" type="checkbox" style="width:auto;min-height:0"> Split this 50/50</label>
       <button id="add" class="primary">Save entry</button>
     </section>
     <details id="filters"><summary>Filters</summary>
@@ -83,9 +90,11 @@ details[open]>summary{margin-bottom:.6rem}
     </details>
     <section><h2 id="title"></h2><div id="chart"></div></section>
     <div id="stats"></div>
+    <div id="insights"></div>
     <section id="goal">
       <h2>Savings goal</h2>
       <div id="goalInfo"></div>
+      <div id="weeks" class="weeks"></div>
       <details><summary>Edit goal</summary>
         <label>Week 1 amount (x) <input id="x" type="number" step="0.01"></label>
         <label>Number of weeks (n) <input id="n" type="number"></label>
@@ -94,6 +103,13 @@ details[open]>summary{margin-bottom:.6rem}
       </details>
     </section>
     <div id="months"></div>
+  </div>
+  <div id="plan">
+    <section><h2>Category budgets (this month)</h2><div id="budgets"></div>
+      <select id="bCat"></select><input id="bAmt" type="number" placeholder="Monthly limit $ (0 removes it)"><button id="saveBudget">Set budget</button></section>
+    <section><h2>Repeating payments</h2><p>Add one with "+ Add entry" and choose Repeats.</p><div id="recurring"></div></section>
+    <section><h2>Wishlist</h2><div id="wishes"></div>
+      <input id="wName" placeholder="Thing or trip"><input id="wTarget" type="number" placeholder="Cost $"><button id="addWish">Add to wishlist</button></section>
   </div>
   <section id="settings">
     <h2>Account</h2>
@@ -115,7 +131,7 @@ const KEY = "sb_publishable_5WMT9-_5ri64O7Z1JKHiBQ_taqXTNWS";
 
 const $ = id => document.getElementById(id);
 const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
-let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home", opened = null;
+let db, me, people = [], rows = [], cats = [], goal = {}, tab = "home", opened = null, editing = null, repeats = [], budgets = [], wishes = [];
 const money = v => v.toLocaleString("en-AU", {style:"currency", currency:"AUD"});
 const signed = v => (v > 0 ? "+" : "") + money(v);
 const tone = v => v > 0 ? "green" : v < 0 ? "red" : "";
@@ -154,10 +170,14 @@ async function load(){
   if (!mine) return;
   const pr = check(await db.from("pairs").select("code").single());
   $("invite").textContent = people.length < 2 ? `Invite code for your partner: ${pr.code}` : "";
+  check(await db.rpc("run_recurring", {today: today()}));
+  repeats = check(await db.from("recurring").select("*"));
+  budgets = check(await db.from("budgets").select("*"));
+  wishes = check(await db.from("wishes").select("*").order("id"));
   rows = check(await db.from("entries").select("*").order("date", {ascending:false}).order("id", {ascending:false}));
   cats = check(await db.from("categories").select("*").order("name")).map(c => c.name);
   goal = check(await db.from("goal").select("*").single());
-  options($("cat")); options($("fCat"), "All");
+  options($("cat")); options($("bCat")); options($("fCat"), "All");
   $("x").value = goal.x; $("n").value = goal.n; $("start").value = goal.start;
   render();
 }
@@ -218,7 +238,9 @@ function row(r){
   info.append(el("small", [who, r.category].filter(Boolean).join(", ")));
   const sign = {earn:"+", spend:"-", save:"Saved "}[r.type];
   d.append(info, el("b", sign + money(Number(r.amount)), {earn:"green", spend:"red", save:"blue"}[r.type]));
+  if (r.split) info.append(el("small", "Split 50/50"));
   if (r.email === me) {
+    d.append(button("✎", () => edit(r)));
     const b = el("button", "✕");
     b.onclick = async () => { if (confirm("Delete this?")) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
     d.append(b);
@@ -247,7 +269,7 @@ function months(list){
 }
 
 function render(){
-  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people, {email:"settings", name:"Settings"}].map(p => {
+  $("tabs").replaceChildren(...[{email:"home", name:"Home"}, ...people, {email:"plan", name:"Plan"}, {email:"settings", name:"Settings"}].map(p => {
     const b = el("button", p.name, tab === p.email ? "on" : "");
     b.onclick = () => {
       tab = p.email; say(""); $("addBox").hidden = true;
@@ -258,9 +280,11 @@ function render(){
   }));
   const inSettings = tab === "settings";
   $("settings").hidden = !inSettings;
-  $("money").hidden = inSettings;
+  $("money").hidden = inSettings || tab === "plan";
+  $("plan").hidden = tab !== "plan";
   $("myEmail").textContent = `Email: ${me}`;
   if (inSettings) return;
+  if (tab === "plan") return renderPlan();
   $("showAdd").hidden = tab !== me;
   $("goal").hidden = tab !== "home";
   $("title").textContent = tab === "home" ? "Our profit" : `${people.find(p => p.email === tab).name}’s profit`;
@@ -272,6 +296,8 @@ function render(){
     const d = el("div", label); d.append(el("b", value, cls)); return d;
   }));
   months(list);
+  insights();
+  weekTicks();
 
   // Total = x × n(n + 1) / 2
   const x = Number(goal.x), n = Number(goal.n);
@@ -287,6 +313,129 @@ function render(){
     el("p", week ? `Week ${week} of ${n}: this week's amount is ${money(x * week)}` : "Not started yet"),
     el("p", saved >= due ? "You're on track" : `Behind by ${money(due - saved)}`, saved >= due ? "green" : "red"));
 }
+
+const thisMonth = () => today().slice(0,7);
+function button(text, action){ const b = el("button", text); b.onclick = action; return b; }
+function meter(label, value, max, red){
+  const d = el("div", "", red ? "over" : ""), bar = el("div", "", "bar"), i = el("i");
+  i.style.width = Math.min(max ? value / max * 100 : 0, 100) + "%";
+  bar.append(i); d.append(el("p", label), bar); return d;
+}
+function card(title, ...kids){ const s = el("section"); s.append(el("h2", title), ...kids); return s; }
+function nextDue(r){
+  const d = asDate(r.start);
+  if (r.every === "week") d.setDate(d.getDate() + 7 * r.done);
+  else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + r.done);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  return d.toLocaleDateString("en-CA");
+}
+const label = r => [r.brand, r.place].filter(Boolean).join(", ") || r.category || "Savings";
+
+function insights(){
+  const mine = rows.filter(r => tab === "home" || r.email === tab);
+  const last = asDate(thisMonth() + "-01"); last.setMonth(last.getMonth() - 1);
+  const now = mine.filter(r => r.date.startsWith(thisMonth()));
+  const before = mine.filter(r => r.date.startsWith(last.toLocaleDateString("en-CA").slice(0,7)));
+  const summary = [["Income", total(now,"earn"), total(before,"earn")], ["Spent", total(now,"spend"), total(before,"spend")], ["Profit", net(now), net(before)]]
+    .map(([name, a, b]) => el("p", `${name}: ${money(a)} (last month ${money(b)}, ${signed(a - b)})`));
+  const spent = total(now,"spend");
+  const where = [...group(now.filter(r => r.type === "spend"), r => r.category || "Other")]
+    .map(([c, l]) => [c, total(l,"spend")]).sort((a,b) => b[1] - a[1])
+    .map(([c, v]) => meter(`${c}: ${money(v)} (${Math.round(v / spent * 100)}%)`, v, spent));
+  const cards = [card("This month vs last", ...summary), card("Where the money went", ...(where.length ? where : [el("p", "No spending this month.")]))];
+  if (tab === "home") {
+    const soon = new Date(); soon.setDate(soon.getDate() + 7);
+    const due = repeats.filter(r => r.type === "spend" && nextDue(r) <= soon.toLocaleDateString("en-CA"))
+      .sort((a,b) => nextDue(a).localeCompare(nextDue(b)))
+      .map(r => el("p", `${asDate(nextDue(r)).toLocaleDateString("en-AU", {weekday:"short", day:"numeric", month:"short"})}: ${label(r)} ${money(Number(r.amount))}`));
+    cards.unshift(card("Bills due in 7 days", ...(due.length ? due : [el("p", "Nothing due.")])));
+    const split = rows.filter(r => r.split && r.type === "spend");
+    const other = people.find(p => p.email !== me);
+    if (other) {
+      const bal = (total(split.filter(r => r.email === me),"spend") - total(split.filter(r => r.email !== me),"spend")) / 2;
+      const kids = [el("p", !bal ? "You're all square." : bal > 0 ? `${other.name} owes you ${money(bal)}` : `You owe ${other.name} ${money(-bal)}`)];
+      if (split.length) kids.push(button("Settle up", async () => { if (confirm("Mark all split costs as paid?")) { check(await db.rpc("settle_up")); load(); } }));
+      cards.push(card("Shared expenses", ...kids));
+    }
+  }
+  $("insights").replaceChildren(...cards);
+}
+
+const needed = w => Number(goal.x) * w * (w + 1) / 2;
+function weeksDone(){ let w = 0; const s = total(rows,"save"); while (w < goal.n && Number(goal.x) > 0 && s >= needed(w + 1)) w++; return w; }
+function celebrate(){
+  for (let i = 0; i < 25; i++) {
+    const c = el("div", "", "coin");
+    c.style.left = Math.random() * 95 + "vw"; c.style.animationDelay = Math.random() * .6 + "s";
+    document.body.append(c); setTimeout(() => c.remove(), 2600);
+  }
+}
+function weekTicks(){
+  const done = weeksDone();
+  $("weeks").replaceChildren(...Array.from({length: Math.min(goal.n, 260)}, (_, i) => {
+    const w = i + 1;
+    const b = button(w <= done ? "✓" : String(w), async () => {
+      if (w !== done + 1) return say(w <= done ? "That week is already done." : `Tick week ${done + 1} first.`);
+      const amount = Math.round((needed(w) - total(rows,"save")) * 100) / 100;
+      if (!confirm(`Record ${money(amount)} put into savings for week ${w}?`)) return;
+      check(await db.from("entries").insert({email:me, type:"save", amount, place:`Week ${w}`, date:today()}));
+      await load(); celebrate();
+    });
+    b.className = w <= done ? "on" : ""; return b;
+  }));
+}
+
+function renderPlan(){
+  const month = rows.filter(r => r.type === "spend" && r.date.startsWith(thisMonth()));
+  $("budgets").replaceChildren(...budgets.map(b => {
+    const v = total(month.filter(r => r.category === b.category), "spend"), max = Number(b.amount);
+    return meter(`${b.category}: ${money(v)} of ${money(max)}${v > max ? " (over)" : ""}`, v, max, v > max);
+  }));
+  $("recurring").replaceChildren(...repeats.map(r => {
+    const d = el("div", "", "row");
+    d.append(el("span", `${label(r)}: ${money(Number(r.amount))} every ${r.every}, next ${nextDue(r)}`),
+      button("✕", async () => { if (confirm("Stop this repeating payment?")) { check(await db.from("recurring").delete().eq("id", r.id)); load(); } }));
+    return d;
+  }));
+  $("wishes").replaceChildren(...wishes.map(w => {
+    const d = meter(`${w.name}: ${money(Number(w.saved))} of ${money(Number(w.target))}`, w.saved, w.target);
+    d.append(button("Add money", async () => {
+      const more = Number(prompt("How much to add? (use - to take some out)"));
+      if (!more) return;
+      const saved = Math.max(0, Number(w.saved) + more);
+      check(await db.from("wishes").update({saved}).eq("id", w.id));
+      if (saved >= w.target && w.saved < w.target) celebrate();
+      load();
+    }), button("Remove", async () => { if (confirm("Remove this wish?")) { check(await db.from("wishes").delete().eq("id", w.id)); load(); } }));
+    return d;
+  }));
+}
+
+function edit(r){
+  editing = r.id; $("addBox").hidden = false; $("showAdd").hidden = false;
+  if (tab !== me) { tab = me; render(); $("addBox").hidden = false; }
+  $("type").value = r.type; $("type").onchange();
+  $("amt").value = r.amount; $("place").value = r.place; $("brand").value = r.brand || "";
+  if (r.category) $("cat").value = r.category;
+  $("date").value = r.date; $("split").checked = r.split; $("repeat").hidden = true;
+  $("add").textContent = "Save changes"; scrollTo(0, 0);
+}
+function resetForm(){
+  editing = null; $("amt").value = $("place").value = $("brand").value = $("repeat").value = "";
+  $("split").checked = false; $("repeat").hidden = false; $("date").value = today(); $("add").textContent = "Save entry";
+}
+$("saveBudget").onclick = async () => {
+  const category = $("bCat").value, amount = Number($("bAmt").value);
+  check(amount > 0 ? await db.from("budgets").upsert({pair:goal.pair, category, amount})
+    : await db.from("budgets").delete().eq("category", category));
+  $("bAmt").value = ""; load();
+};
+$("addWish").onclick = async () => {
+  const name = $("wName").value.trim(), target = Number($("wTarget").value);
+  if (!name || !(target > 0)) return say("Enter a name and cost.");
+  check(await db.from("wishes").insert({name, target}));
+  $("wName").value = $("wTarget").value = ""; load();
+};
 
 async function start(){
   const s = (await db.auth.getSession()).data.session;
@@ -325,14 +474,14 @@ $("saveGoal").onclick = async () => {
   check(await db.from("goal").update({x, n, start}).eq("pair", goal.pair));
   await load(); say("Goal saved.");
 };
-$("showAdd").onclick = () => $("addBox").hidden = !$("addBox").hidden;
+$("showAdd").onclick = () => { const show = $("addBox").hidden || editing; resetForm(); $("addBox").hidden = !show; };
 ["from","to","fType","fCat","fText"].forEach(id => $(id).oninput = render);
 $("clear").onclick = () => { ["from","to","fType","fCat","fText"].forEach(id => $(id).value = ""); render(); };
 $("date").value = today();
 $("place").oninput = guess;
 $("type").onchange = () => {
   const t = $("type").value;
-  $("catBox").hidden = $("brand").hidden = t !== "spend";
+  $("catBox").hidden = $("brand").hidden = $("splitBox").hidden = t !== "spend";
   $("place").placeholder = {spend:"Shop", earn:"Company you made money from", save:"Note (optional)"}[t];
 };
 $("newCat").onclick = async () => {
@@ -347,11 +496,16 @@ $("add").onclick = async () => {
   if (!(amount > 0) || (!place && type !== "save") || !$("date").value) return say("Fill in the amount, name and date.");
   $("add").disabled = true;
   try {
-    check(await db.from("entries").insert({email:me, type, amount, place, date:$("date").value,
-      brand: spend ? $("brand").value.trim() : "", category: spend ? $("cat").value : null}));
-    opened?.add($("date").value.slice(0,7));
-    $("amt").value = $("place").value = $("brand").value = ""; $("addBox").hidden = true;
+    const data = {type, amount, place, brand: spend ? $("brand").value.trim() : "",
+      category: spend ? $("cat").value : null, split: spend && $("split").checked};
+    const date = $("date").value, every = $("repeat").value, ticked = weeksDone();
+    if (editing) check(await db.from("entries").update({...data, date}).eq("id", editing));
+    else if (every) check(await db.from("recurring").insert({...data, email:me, every, start:date}));
+    else check(await db.from("entries").insert({...data, email:me, date}));
+    opened?.add(date.slice(0,7));
+    resetForm(); $("addBox").hidden = true;
     await load(); say("Saved.");
+    if (weeksDone() > ticked) celebrate();
   } finally { $("add").disabled = false; }
 };
 db = supabase.createClient(URL_, KEY);
