@@ -66,6 +66,14 @@ nav{position:sticky;top:env(safe-area-inset-top);z-index:3;background:var(--bg);
 #drawer{position:fixed;top:0;bottom:0;right:0;width:min(20rem,86vw);overflow:auto;z-index:6;background:var(--bg);padding:calc(1rem + env(safe-area-inset-top)) 1rem 2rem;transform:translateX(105%);visibility:hidden;transition:transform .28s ease,visibility .28s}
 #drawer.open{transform:none;visibility:visible}
 #msg{position:fixed;left:1rem;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom));max-width:30rem;margin:auto;z-index:8;background:var(--ink);color:#fff}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
+#splitBox{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;padding:.6rem .8rem;border:1px solid var(--line);border-radius:14px;color:var(--ink);font-weight:500;cursor:pointer}
+#split{-webkit-appearance:none;appearance:none;flex:none;display:grid;place-content:center;width:1.5rem!important;height:1.5rem;min-height:0;margin:0;padding:0;border:2px solid var(--sage);border-radius:8px}
+#split:checked{background:var(--sage)}#split:checked::after{content:"✓";color:#1f2b19;font-weight:700}
+#dialog{position:fixed;left:1rem;right:1rem;top:22vh;max-width:22rem;margin:auto;z-index:7;background:var(--card);border-radius:24px;padding:1.2rem;box-shadow:0 12px 40px #3a2a3040}
+#dialog p{margin:0 0 .6rem;font-weight:600;text-align:center}
+.cat{display:flex;gap:.4rem}.cat button:last-child:not(:first-child){width:3.2rem;flex:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -150,6 +158,7 @@ nav{position:sticky;top:env(safe-area-inset-top);z-index:3;background:var(--bg);
   <button id="out">Log out</button>
 </aside>
 <div id="sheet" hidden></div>
+<div id="dialog" role="dialog" aria-modal="true" hidden></div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -188,7 +197,82 @@ function guess(){
   const p = $("place").value.trim().toLowerCase();
   const before = rows.find(r => r.type === "spend" && r.place.toLowerCase() === p);
   const hit = before ? before.category : Object.keys(words).find(c => words[c].some(w => p.includes(w)));
-  if (hit) $("cat").value = hit;
+  if (cats.includes(hit)) $("cat").value = hit;
+}
+
+// our own pop-up, used instead of the phone's plain ones
+let answer = null;
+function reply(v){
+  if (!answer) return;
+  const done = answer; answer = null;
+  $("dialog").hidden = $("shade").hidden = true; done(v);
+}
+function ask(text, {type, value = "", buttons = [["OK", true]]} = {}){
+  reply(null); closeAll();
+  return new Promise(done => {
+    answer = done;
+    const input = type ? el("input") : null;
+    if (input) {
+      input.type = type === "number" ? "number" : "text";
+      if (type === "number") { input.inputMode = "decimal"; input.step = "0.01"; input.placeholder = "Amount $"; }
+      input.value = value;
+      input.onkeydown = e => { if (e.key === "Enter") reply({value:input.value, pick:buttons[0][1]}); };
+    }
+    const choices = buttons.map(([name, pick], i) => {
+      const b = button(name, () => reply(input ? {value:input.value, pick} : pick));
+      if (!i) b.className = "primary"; return b;
+    });
+    $("dialog").replaceChildren(el("p", text), ...(input ? [input] : []), ...choices, button("Cancel", () => reply(null)));
+    $("dialog").hidden = $("shade").hidden = false;
+    input?.focus();
+  });
+}
+
+async function addCategory(sel){
+  const r = await ask("New category name", {type:"text", buttons:[["Add", true]]});
+  const name = r?.value.trim();
+  if (!name) return;
+  if (!cats.includes(name)) check(await db.from("categories").insert({name}));
+  await load(); sel.value = name; render();
+}
+async function categoryMenu(name, sel){
+  const choice = await ask(name, {buttons:[["Rename", "rename"], ["Remove", "remove"]]});
+  if (choice === "rename") {
+    const r = await ask(`Rename ${name}`, {type:"text", value:name, buttons:[["Save", true]]});
+    const next = r?.value.trim();
+    if (!next || next === name) return;
+    check(await db.rpc("rename_category", {old_name:name, new_name:next}));
+    const was = sel.value; await load(); if (was === name) sel.value = next;
+  } else if (choice === "remove") {
+    if (!await ask(`Remove ${name}? Its entries and repeating payments move to Other, and its budgets are removed for both of you.`, {buttons:[["Remove", true]]})) return;
+    check(await db.rpc("delete_category", {cat_name:name}));
+    await load();
+  } else return;
+  render();
+}
+// category list with search, add, and a ⋯ button to rename or remove
+function categorySheet(sel){
+  const search = el("input"), list = el("div");
+  search.placeholder = "Search categories";
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const found = [...sel.options].filter(o => o.text.toLowerCase().includes(q));
+    list.replaceChildren(...found.map(o => {
+      const line = el("div", "", "cat"), b = button(o.text, () => choose(sel, o.value));
+      b.className = o.value === sel.value ? "on" : ""; line.append(b);
+      if (o.value && o.value !== "Other") {
+        const more = button("⋯", () => categoryMenu(o.value, sel));
+        more.setAttribute("aria-label", `Edit ${o.text}`); line.append(more);
+      }
+      return line;
+    }), ...(found.length ? [] : [el("p", "No matching category.")]));
+  };
+  search.oninput = draw; draw();
+  $("sheet").replaceChildren(search, list, button("+ Add category", () => addCategory(sel)));
+}
+function choose(sel, value){
+  sel.value = value; closeAll();
+  sel.dispatchEvent(new Event("input")); sel.dispatchEvent(new Event("change"));
 }
 
 async function load(){
@@ -203,7 +287,13 @@ async function load(){
   repeats = check(await db.from("recurring").select("*"));
   budgets = check(await db.from("budgets").select("*"));
   wishes = check(await db.from("wishes").select("*").order("id"));
-  rows = check(await db.from("entries").select("*").order("date", {ascending:false}).order("id", {ascending:false}));
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const page = check(await db.from("entries").select("*").order("date", {ascending:false}).order("id", {ascending:false}).range(from, from + 999));
+    all.push(...page);
+    if (page.length < 1000) break;
+  }
+  rows = all;
   cats = check(await db.from("categories").select("*").order("name")).map(c => c.name);
   goal = check(await db.from("goal").select("*").single());
   options($("cat")); options($("bCat")); options($("fCat"), "All");
@@ -271,7 +361,7 @@ function row(r){
   if (r.email === me) {
     d.append(button("✎", () => edit(r)));
     const b = el("button", "✕");
-    b.onclick = async () => { if (confirm("Delete this?")) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
+    b.onclick = async () => { if (await ask("Delete this entry?", {buttons:[["Delete", true]]})) { check(await db.from("entries").delete().eq("id", r.id)); load(); } };
     d.append(b);
   }
   return d;
@@ -379,7 +469,7 @@ function insights(){
     if (other) {
       const bal = (total(split.filter(r => r.email === me),"spend") - total(split.filter(r => r.email !== me),"spend")) / 2;
       const kids = [el("p", !bal ? "You're all square." : bal > 0 ? `${other.name} owes you ${money(bal)}` : `You owe ${other.name} ${money(-bal)}`)];
-      if (split.length) kids.push(button("Settle up", async () => { if (confirm("Mark all split costs as paid?")) { check(await db.rpc("settle_up")); load(); } }));
+      if (split.length) kids.push(button("Settle up", async () => { if (await ask("Mark all split costs as paid?", {buttons:[["Settle up", true]]})) { check(await db.rpc("settle_up")); load(); } }));
       cards.push(card("Shared expenses", ...kids));
     }
   }
@@ -402,7 +492,7 @@ function weekTicks(){
     const b = button(w <= done ? "✓" : String(w), async () => {
       if (w !== done + 1) return say(w <= done ? "That week is already done." : `Tick week ${done + 1} first.`);
       const amount = Math.round((needed(w) - total(rows,"save")) * 100) / 100;
-      if (!confirm(`Record ${money(amount)} put into savings for week ${w}?`)) return;
+      if (!await ask(`Record ${money(amount)} put into savings for week ${w}?`, {buttons:[["Record", true]]})) return;
       check(await db.from("entries").insert({email:me, type:"save", amount, place:`Week ${w}`, date:today()}));
       await load(); celebrate();
     });
@@ -420,19 +510,20 @@ function renderPlan(){
   $("recurring").replaceChildren(...repeats.filter(r => r.email === tab).map(r => {
     const d = el("div", "", "row");
     d.append(el("span", `${label(r)}: ${money(Number(r.amount))} every ${r.every}, next ${nextDue(r)}`));
-    if (r.email === me) d.append(button("✕", async () => { if (confirm("Stop this repeating payment?")) { check(await db.from("recurring").delete().eq("id", r.id)); load(); } }));
+    if (r.email === me) d.append(button("✕", async () => { if (await ask("Stop this repeating payment?", {buttons:[["Stop it", true]]})) { check(await db.from("recurring").delete().eq("id", r.id)); load(); } }));
     return d;
   }));
   $("wishes").replaceChildren(...wishes.filter(w => !w.email || w.email === tab).map(w => {
     const d = meter(`${w.name}: ${money(Number(w.saved))} of ${money(Number(w.target))}`, w.saved, w.target);
-    if (tab === me) d.append(button("Add money", async () => {
-      const more = Number(prompt("How much to add? (use - to take some out)"));
+    if (tab === me) d.append(button("Add or take out money", async () => {
+      const r = await ask(w.name, {type:"number", buttons:[["Add money", 1], ["Take out", -1]]});
+      const more = r ? Math.abs(Number(r.value)) * r.pick : 0;
       if (!more) return;
       const saved = Math.max(0, Number(w.saved) + more);
       check(await db.from("wishes").update({saved}).eq("id", w.id));
       if (saved >= w.target && w.saved < w.target) celebrate();
       load();
-    }), button("Remove", async () => { if (confirm("Remove this wish?")) { check(await db.from("wishes").delete().eq("id", w.id)); load(); } }));
+    }), button("Remove", async () => { if (await ask("Remove this wish?", {buttons:[["Remove", true]]})) { check(await db.from("wishes").delete().eq("id", w.id)); load(); } }));
     return d;
   }));
 }
@@ -443,15 +534,16 @@ function edit(r){
   $("type").value = r.type; $("type").onchange();
   $("amt").value = r.amount; $("place").value = r.place; $("brand").value = r.brand || "";
   if (r.category) $("cat").value = r.category;
-  $("date").value = r.date; $("split").checked = r.split; $("repeat").hidden = true;
+  $("date").value = r.date; $("split").checked = r.split; $("repeat").previousSibling.hidden = true;
   $("add").textContent = "Save changes"; scrollTo(0, 0);
 }
 function resetForm(){
   editing = null; $("amt").value = $("place").value = $("brand").value = $("repeat").value = "";
-  $("split").checked = false; $("repeat").hidden = false; $("date").value = today(); $("add").textContent = "Save entry";
+  $("split").checked = false; $("repeat").previousSibling.hidden = false; $("type").value = "spend"; $("type").onchange(); $("date").value = today(); $("add").textContent = "Save entry";
 }
 $("saveBudget").onclick = async () => {
   const category = $("bCat").value, amount = Number($("bAmt").value);
+  if (!$("bAmt").value || amount < 0) return say("Enter a limit, or 0 to remove it.");
   check(amount > 0 ? await db.from("budgets").upsert({pair:goal.pair, email:me, category, amount}, {onConflict:"pair,email,category"})
     : await db.from("budgets").delete().eq("category", category).eq("email", me));
   $("bAmt").value = ""; load();
@@ -510,12 +602,7 @@ $("type").onchange = () => {
   $("catBox").hidden = $("brand").hidden = $("splitBox").hidden = t !== "spend";
   $("place").placeholder = {spend:"Shop", earn:"Company you made money from", save:"Note (optional)"}[t];
 };
-$("newCat").onclick = async () => {
-  const name = prompt("Category name")?.trim();
-  if (!name) return;
-  if (!cats.includes(name)) check(await db.from("categories").insert({name}));
-  await load(); $("cat").value = name;
-};
+$("newCat").onclick = () => addCategory($("cat"));
 $("add").onclick = async () => {
   const type = $("type").value, amount = Number($("amt").value), place = $("place").value.trim();
   const spend = type === "spend";
@@ -535,7 +622,7 @@ $("add").onclick = async () => {
   } finally { $("add").disabled = false; }
 };
 function drawer(open){ $("drawer").classList.toggle("open", open); $("shade").hidden = !open; }
-function closeAll(){ drawer(false); $("sheet").hidden = true; }
+function closeAll(){ drawer(false); $("sheet").hidden = true; reply(null); }
 $("menu").onclick = () => drawer(true);
 $("closeMenu").onclick = $("shade").onclick = closeAll;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
@@ -548,11 +635,9 @@ document.querySelectorAll("select").forEach(sel => {
   Object.defineProperty(sel, "value", {get: () => native.get.call(sel), set: v => { native.set.call(sel, v); paint(); }});
   new MutationObserver(paint).observe(sel, {childList:true});
   pick.onclick = () => {
-    $("sheet").replaceChildren(...[...sel.options].map(o => {
-      const b = button(o.text, () => {
-        sel.value = o.value; closeAll();
-        sel.dispatchEvent(new Event("input")); sel.dispatchEvent(new Event("change"));
-      });
+    if (["cat", "bCat", "fCat"].includes(sel.id)) categorySheet(sel);
+    else $("sheet").replaceChildren(...[...sel.options].map(o => {
+      const b = button(o.text, () => choose(sel, o.value));
       b.className = o.value === sel.value ? "on" : ""; return b;
     }));
     $("sheet").hidden = $("shade").hidden = false;
