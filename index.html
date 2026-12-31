@@ -121,6 +121,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
     </details>
     <section><h2 id="title"></h2><div id="chart"></div></section>
     <div id="stats"></div>
+    <div id="fort"></div>
     <div id="insights"></div>
     <section id="goal">
       <h2>Savings goal</h2>
@@ -406,10 +407,11 @@ function render(){
 
   const list = filtered();
   chart(list);
-  $("stats").replaceChildren(...[["Entries", list.length, "blue"], ["Profit", signed(net(list)), tone(net(list))],
+  $("stats").replaceChildren(...[fortTile(), ["Profit", signed(net(list)), tone(net(list))],
     ["Income", money(total(list,"earn")), "green"], ["Spent", money(total(list,"spend")), "red"]].map(([label, value, cls]) => {
     const d = el("div", label); d.append(el("b", value, cls)); return d;
   }));
+  fortCard();
   months(list);
   insights();
   weekTicks();
@@ -497,6 +499,62 @@ function weekTicks(){
       await load(); celebrate();
     });
     b.className = w <= done ? "on" : ""; return b;
+  }));
+}
+
+// Fortnightly budget: 70% of pay to savings, 30% to spend, restarting every 14 days from payday
+const addDays = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0,10);
+const cents = v => Math.round(v * 100) / 100;
+function fortnight(p, back = 0){
+  if (!p.payday) return null;
+  const n = Math.floor((Date.parse(today()) - Date.parse(p.payday)) / 864e5 / 14) - back;
+  const start = addDays(p.payday, n * 14), next = addDays(start, 14);
+  const list = rows.filter(r => r.email === p.email && r.date >= start && r.date < next);
+  const income = total(list,"earn"), spent = total(list,"spend"), saved = total(list,"save");
+  const toSave = cents(income * .7), budget = cents(income - toSave);
+  const extra = Math.max(0, saved - toSave); // leftovers already moved to savings
+  return {start, next, income, spent, saved, toSave, budget, left: cents(budget - spent - extra)};
+}
+const shown = () => people.filter(p => tab === "home" || p.email === tab);
+function fortTile(){
+  const all = shown().map(p => fortnight(p)).filter(Boolean);
+  const left = cents(all.reduce((s,f) => s + f.left, 0));
+  return ["Fortnight budget left", all.length ? money(left) : "Set payday", left < 0 ? "red" : all.length ? "green" : ""];
+}
+const nice = s => asDate(s).toLocaleDateString("en-AU", {day:"numeric", month:"short"});
+function saveButton(text, amount, date, place){
+  return button(`${text} (${money(amount)})`, async () => {
+    if (!await ask(`Record ${money(amount)} put into savings?`, {buttons:[["Record", true]]})) return;
+    check(await db.from("entries").insert({email:me, type:"save", amount, place, date}));
+    await load(); say("Saved.");
+  });
+}
+function fortCard(){
+  $("fort").replaceChildren(...shown().map(p => {
+    const mine = p.email === me, f = fortnight(p), kids = [];
+    if (f) {
+      kids.push(el("p", `${nice(f.start)} to ${nice(addDays(f.next, -1))}. Resets ${nice(f.next)}.`),
+        meter(`Spent ${money(f.spent)} of ${money(f.budget)} (30%)`, f.spent, f.budget || f.spent, f.left < 0),
+        el("p", `${money(f.left)} left to spend`, f.left < 0 ? "red" : "green"),
+        el("p", f.income ? `To savings (70%): ${money(f.toSave)}. Saved so far: ${money(f.saved)}.` : "Add your pay as Income to get this fortnight's budget."));
+      if (mine) {
+        const owing = cents(f.toSave - f.saved);
+        if (owing > 0) kids.push(saveButton("Save my 70%", owing, today(), "Fortnight savings"));
+        else if (f.left > 0) kids.push(saveButton("Move what's left to savings", f.left, today(), "Fortnight leftover"));
+        const last = fortnight(p, 1);
+        if (last.income && last.left > 0) kids.push(saveButton("Save last fortnight's leftover", last.left, addDays(last.next, -1), "Fortnight leftover"));
+      }
+    } else kids.push(el("p", mine ? "Choose a payday below to start." : "No payday set yet."));
+    if (mine && tab !== "home") {
+      const day = el("input"); day.type = "date"; day.value = p.payday || today();
+      const box = el("details"); box.append(el("summary", "My payday"), day, button("Save payday", async () => {
+        if (!day.value) return say("Choose a date.");
+        check(await db.rpc("set_payday", {day:day.value}));
+        await load(); say("Payday saved.");
+      }));
+      box.open = !p.payday; kids.push(box);
+    }
+    return card(tab === "home" ? `${p.name}: fortnight` : "This fortnight", ...kids);
   }));
 }
 
