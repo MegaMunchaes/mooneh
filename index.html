@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mooneh</title>
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="mooneh.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -156,6 +156,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
       <input id="newPass2" type="password" autocomplete="new-password" placeholder="Type it again">
       <button id="changePass" class="primary">Change password</button></details>
   </details>
+  <button id="notif" class="primary">Turn on notifications</button>
   <button id="out">Log out</button>
 </aside>
 <div id="sheet" hidden></div>
@@ -616,7 +617,7 @@ $("addWish").onclick = async () => {
 async function start(){
   const s = (await db.auth.getSession()).data.session;
   $("login").hidden = !!s;
-  if (s) { me = s.user.email; await load(); }
+  if (s) { me = s.user.email; await load(); setupPush().catch(e => console.warn(e)); }
 }
 async function auth(method){
   const data = check(await db.auth[method]({email:$("email").value.trim(), password:$("pass").value}));
@@ -643,7 +644,44 @@ $("changePass").onclick = async () => {
   $("newPass").value = $("newPass2").value = "";
   say("Password changed.");
 };
-$("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+// notifications
+let pushKey = null, worker = null;
+const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const keyBytes = k => Uint8Array.from(atob(k.replace(/-/g,"+").replace(/_/g,"/") + "=".repeat((4 - k.length % 4) % 4)), c => c.charCodeAt(0));
+const subscription = async () => worker ? worker.pushManager.getSubscription() : null;
+async function setupPush(){
+  if (!canPush) return;
+  await navigator.serviceWorker.register("sw.js");
+  worker = await navigator.serviceWorker.ready;
+  pushKey = (await db.functions.invoke("notify", {body:{action:"key"}})).data?.key || null;
+  const sub = await subscription();
+  if (sub && Notification.permission === "granted") {
+    check(await db.rpc("save_push", {s:sub.toJSON()}));
+    $("notif").textContent = "Turn off notifications";
+  }
+}
+$("notif").onclick = async () => {
+  closeAll();
+  if (!canPush) return say("On iPhone: tap Share, then Add to Home Screen, and open Mooneh from that icon.");
+  const old = await subscription();
+  if (old && $("notif").textContent.startsWith("Turn off")) {
+    check(await db.rpc("remove_push", {e:old.endpoint}));
+    await old.unsubscribe();
+    $("notif").textContent = "Turn on notifications";
+    return say("Notifications are off on this device.");
+  }
+  if (!pushKey) return say("Notifications aren't ready. Check the notify function in Supabase, then reopen the app.");
+  if (await Notification.requestPermission() !== "granted") return say("Allow notifications for Mooneh in your phone's settings.");
+  const sub = await worker.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:keyBytes(pushKey)});
+  check(await db.rpc("save_push", {s:sub.toJSON()}));
+  $("notif").textContent = "Turn off notifications";
+  say("Notifications are on.");
+};
+$("out").onclick = async () => {
+  const sub = await subscription();
+  if (sub) await db.rpc("remove_push", {e:sub.endpoint});
+  await db.auth.signOut(); location.reload();
+};
 $("saveGoal").onclick = async () => {
   const x = Number($("x").value), n = Number($("n").value), start = $("start").value;
   if (!(x > 0) || !Number.isInteger(n) || n < 1 || !start) return say("Fill in the amount, weeks and start date.");
