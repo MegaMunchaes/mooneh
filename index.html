@@ -311,12 +311,16 @@ function filtered(){
     && (!text || `${r.place} ${r.brand || ""}`.toLowerCase().includes(text)));
 }
 
+// where the graph line is right now, so the next change can glide from there
+let shape = null, frame = 0;
 // Running profit (income minus spending)
 function chart(list){
   const box = $("chart");
+  cancelAnimationFrame(frame);
   const moves = [...list].reverse().filter(r => r.type !== "save"); // oldest first
   let sum = 0;
   const pts = [0, ...moves.map(r => sum = Math.round((sum + net([r])) * 100) / 100)];
+  if (!moves.length) shape = null;
   if (!moves.length) return box.replaceChildren(el("p", "No income or spending to graph yet."));
   // top and bottom round to the nearest $100 around your actual amounts
   const lo = Math.floor(Math.min(...pts) / 100) * 100;
@@ -331,16 +335,31 @@ function chart(list){
     const e = document.createElementNS(svg.namespaceURI, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
     if (text) e.textContent = text;
-    svg.append(e);
+    svg.append(e); return e;
   };
   for (let v = lo; v <= hi; v += step) {
     add("line", {x1:L, x2:W, y1:Y(v), y2:Y(v), stroke:"#eac8d0"});
     add("text", {x:L - 6, y:Y(v) + 4, "text-anchor":"end"}, (v < 0 ? "-$" : "$") + Math.abs(v));
   }
   const colour = sum < 0 ? "#bd2f49" : "#2f7a4b";
-  const line = pts.map((v,i) => `${X(i)},${Y(v)}`).join(" ");
-  add("polygon", {points:`${L},${Y(0)} ${line} ${W},${Y(0)}`, fill:colour, opacity:.15});
-  add("polyline", {points:line, fill:"none", stroke:colour, "stroke-width":2.5, "stroke-linejoin":"round"});
+  const to = pts.map((v,i) => [X(i), Y(v)]);
+  // new points start from the old end of the line; the first graph rises from $0
+  const from = to.map(([x], i) => shape ? shape[Math.min(i, shape.length - 1)] : [x, Y(0)]);
+  const area = add("polygon", {fill:colour, opacity:.15});
+  const path = add("polyline", {fill:"none", stroke:colour, "stroke-width":2.5, "stroke-linejoin":"round"});
+  const draw = t => {
+    const ease = t < .5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2;
+    shape = to.map(([x, y], i) => [from[i][0] + (x - from[i][0]) * ease, from[i][1] + (y - from[i][1]) * ease]);
+    const line = shape.map(p => p.join(",")).join(" ");
+    path.setAttribute("points", line);
+    area.setAttribute("points", `${L},${Y(0)} ${line} ${shape.at(-1)[0]},${Y(0)}`);
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) draw(1);
+  else {
+    let begin;
+    const step = now => { begin ??= now; const t = Math.min((now - begin) / 1200, 1); draw(t); if (t < 1) frame = requestAnimationFrame(step); };
+    draw(0); frame = requestAnimationFrame(step);
+  }
   const label = s => asDate(s).toLocaleDateString("en-AU", {day:"numeric", month:"short"});
   add("text", {x:L, y:H - 4}, label(moves[0].date));
   add("text", {x:W, y:H - 4, "text-anchor":"end"}, label(moves.at(-1).date));
@@ -714,6 +733,7 @@ $("add").onclick = async () => {
     opened?.add(date.slice(0,7));
     resetForm(); $("addBox").hidden = true;
     await load(); say("Saved.");
+    $("chart").scrollIntoView({behavior:"smooth", block:"nearest"});
     if (weeksDone() > ticked) celebrate();
   } finally { $("add").disabled = false; }
 };
